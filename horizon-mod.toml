@@ -1,0 +1,30 @@
+id = "savemykeybinds"
+name = "savemykeybinds"
+version = "1.0.0"
+description = "Save and load presets of your keybinds. A Rust port of\n[SaveMyKeybinds](https://github.com/MisterCheezeCake/SaveMyKeybinds)\n(by MisterCheezeCake, LGPL-3.0-or-later) for\n[Horizon](https://github.com/horizon-rust/horizon), a native mod built on\nhorizon-mixins.\n\n## What it does\n\n- `/savemykeybinds save <name>` saves every keybind to a preset.\n- `/savemykeybinds load <name>` applies a preset. A strict preset (its JSON\n  says `\"strict\": true`) unbinds every key it does not name.\n- `/savemykeybinds delete <name>` deletes a preset.\n- `/savemykeybinds list` lists the presets. `/smkb` is a shorter alias.\n\nPresets live in a `savemykeybinds` folder in the config dir as\n`<name>.preset.json` and keep the original's JSON shape, so presets made with\nthe original mod load here unchanged.\n\nThe original adds its buttons to the options screen; Horizon native mods have\nno way to add buttons to that screen yet, so the commands stand in for them.\n\n## License\n\nLGPL-3.0-or-later, see LICENSE. The original mod is credited above.\n\nPinned to Horizon f00125f61f794aaa3d4e950d301f353b35b6ee3d and horizon-mixins\ne59da9094f0c2fdda6c627fe9eff22dec6a906f0; exact 1:1 Rust port tested\nagainst those revisions.\n\nLicence: LGPL-3.0-or-later. Source: https://github.com/Sparticle62ops/horizon-savemykeybinds\n"
+authors = ["MisterCheezeCake", "sparticle"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "f00125f61f794aaa3d4e950d301f353b35b6ee3d"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "runtime"
+file = "crates/horizon-client/src/game.rs"
+name = "savemykeybinds"
+source = "src/runtime.rs"
+
+[[native.mixin]]
+id = "command"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_command"
+kind = "HEAD"
+helper = "src/mixins/command.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "command", ty = "&str", value = "command" },
+  { name = "ran", ty = "&mut bool", value = "&mut *ran" },
+]

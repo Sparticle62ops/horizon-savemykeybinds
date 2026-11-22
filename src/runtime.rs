@@ -60,12 +60,14 @@ fn name(args: Option<&&str>) -> Option<String> {
 }
 
 /// Whether a name works as a preset file name on its own: no path parts, no
-/// control characters, short.
+/// drive colon (on Windows `C:x` points outside the folder), no control
+/// characters, short.
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
         && !name.contains('/')
         && !name.contains('\\')
+        && !name.contains(':')
         && name != "."
         && name != ".."
         && name.chars().all(|c| !c.is_control())
@@ -87,7 +89,11 @@ pub struct Preset {
 
 impl Default for Preset {
     fn default() -> Self {
-        Self { version: 2, strict: false, keybinds: Vec::new() }
+        Self {
+            version: 2,
+            strict: false,
+            keybinds: Vec::new(),
+        }
     }
 }
 
@@ -113,8 +119,7 @@ pub fn save_json(bindings: &[(&str, String)]) -> String {
 /// original's V1 shape, read as its key; modifiers are not kept, like the
 /// original's 1.0.0 read of a V2 file.
 pub fn parse_preset(text: &str) -> Result<Preset, String> {
-    let value: serde_json::Value =
-        serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let keybinds = value
         .get("keybinds")
         .and_then(serde_json::Value::as_object)
@@ -185,8 +190,7 @@ pub fn save_preset(dir: &Path, name: &str, bindings: &[(&str, String)]) -> Resul
 
 /// Read a preset file.
 pub fn load_preset(dir: &Path, name: &str) -> Result<Preset, String> {
-    let text = fs::read_to_string(dir.join(preset_file(name)))
-        .map_err(|e| e.to_string())?;
+    let text = fs::read_to_string(dir.join(preset_file(name))).map_err(|e| e.to_string())?;
     parse_preset(&text)
 }
 
@@ -239,9 +243,18 @@ mod tests {
     #[test]
     fn parse_reads_each_action() {
         assert_eq!(parse("savemykeybinds", &[]), Some(Action::List));
-        assert_eq!(parse("smkb", &["save", "pvp"]), Some(Action::Save("pvp".to_owned())));
-        assert_eq!(parse("smkb", &["load", "pvp"]), Some(Action::Load("pvp".to_owned())));
-        assert_eq!(parse("smkb", &["delete", "pvp"]), Some(Action::Delete("pvp".to_owned())));
+        assert_eq!(
+            parse("smkb", &["save", "pvp"]),
+            Some(Action::Save("pvp".to_owned()))
+        );
+        assert_eq!(
+            parse("smkb", &["load", "pvp"]),
+            Some(Action::Load("pvp".to_owned()))
+        );
+        assert_eq!(
+            parse("smkb", &["delete", "pvp"]),
+            Some(Action::Delete("pvp".to_owned()))
+        );
         assert_eq!(parse("smkb", &["list"]), Some(Action::List));
         assert_eq!(parse("say", &["hi"]), None);
         assert_eq!(parse("smkb", &["save"]), None);
@@ -253,7 +266,13 @@ mod tests {
         assert_eq!(parse("smkb", &["save", "../etc/passwd"]), None);
         assert_eq!(parse("smkb", &["save", "a/b"]), None);
         assert_eq!(parse("smkb", &["save", ""]), None);
-        assert_eq!(parse("smkb", &["load", "ok name"]), Some(Action::Load("ok name".to_owned())));
+        assert_eq!(parse("smkb", &["save", "C:x"]), None);
+        assert_eq!(parse("smkb", &["load", "a:b"]), None);
+        assert_eq!(parse("smkb", &["delete", ":"]), None);
+        assert_eq!(
+            parse("smkb", &["load", "ok name"]),
+            Some(Action::Load("ok name".to_owned()))
+        );
     }
 
     #[test]
@@ -263,7 +282,10 @@ mod tests {
         assert_eq!(value["version"], 2);
         assert_eq!(value["strict"], false);
         assert_eq!(value["keybinds"]["key.jump"]["key"], "key.keyboard.space");
-        assert_eq!(value["keybinds"]["key.jump"]["modifiers"], serde_json::json!([]));
+        assert_eq!(
+            value["keybinds"]["key.jump"]["modifiers"],
+            serde_json::json!([])
+        );
     }
 
     #[test]
@@ -272,18 +294,27 @@ mod tests {
         let preset = parse_preset(v2).unwrap();
         assert_eq!(preset.version, 2);
         assert!(preset.strict);
-        assert_eq!(preset.keybinds, vec![("key.jump".to_owned(), "key.keyboard.space".to_owned())]);
+        assert_eq!(
+            preset.keybinds,
+            vec![("key.jump".to_owned(), "key.keyboard.space".to_owned())]
+        );
 
         let v1 = r#"{"keybinds":{"key.jump":"key.keyboard.space"}}"#;
         let preset = parse_preset(v1).unwrap();
         assert_eq!(preset.version, 1);
         assert!(!preset.strict);
-        assert_eq!(preset.keybinds, vec![("key.jump".to_owned(), "key.keyboard.space".to_owned())]);
+        assert_eq!(
+            preset.keybinds,
+            vec![("key.jump".to_owned(), "key.keyboard.space".to_owned())]
+        );
     }
 
     #[test]
     fn apply_applies_named_and_strict() {
-        let current = [("key.jump", "key.keyboard.space".to_owned()), ("key.sneak", "key.keyboard.left.shift".to_owned())];
+        let current = [
+            ("key.jump", "key.keyboard.space".to_owned()),
+            ("key.sneak", "key.keyboard.left.shift".to_owned()),
+        ];
         let preset = Preset {
             version: 2,
             strict: false,
@@ -293,7 +324,10 @@ mod tests {
         assert_eq!(after[0].1, "key.keyboard.w");
         assert_eq!(after[1].1, "key.keyboard.left.shift");
 
-        let strict = Preset { strict: true, ..preset };
+        let strict = Preset {
+            strict: true,
+            ..preset
+        };
         let after = apply(&current, &strict);
         assert_eq!(after[1].1, UNKNOWN_KEY);
     }
@@ -304,8 +338,14 @@ mod tests {
         assert_eq!(load_line("pvp"), "Loaded keybind preset pvp");
         assert_eq!(delete_line("pvp"), "Deleted keybind preset pvp");
         assert_eq!(failed("load", "gone"), "Failed to load keybind preset gone");
-        assert_eq!(list_line(&[]), "No keybind presets yet. Save one with /savemykeybinds save <name>");
-        assert_eq!(list_line(&["a".to_owned(), "b".to_owned()]), "Keybind presets: a, b");
+        assert_eq!(
+            list_line(&[]),
+            "No keybind presets yet. Save one with /savemykeybinds save <name>"
+        );
+        assert_eq!(
+            list_line(&["a".to_owned(), "b".to_owned()]),
+            "Keybind presets: a, b"
+        );
     }
 
     #[test]
@@ -316,7 +356,10 @@ mod tests {
         save_preset(&dir, "pvp", &bindings).unwrap();
         assert_eq!(list_presets(&dir), vec!["pvp".to_owned()]);
         let preset = load_preset(&dir, "pvp").unwrap();
-        assert_eq!(preset.keybinds, vec![("key.jump".to_owned(), "key.keyboard.space".to_owned())]);
+        assert_eq!(
+            preset.keybinds,
+            vec![("key.jump".to_owned(), "key.keyboard.space".to_owned())]
+        );
         delete_preset(&dir, "pvp").unwrap();
         assert!(list_presets(&dir).is_empty());
         let _ = fs::remove_dir_all(&dir);

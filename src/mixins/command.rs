@@ -5,7 +5,7 @@ fn savemykeybinds_command(game: &mut crate::game::Game<'_>, command: &str, ran: 
     use crate::game::savemykeybinds as m;
     let mut words = command.split_whitespace();
     let head = words.next().unwrap_or("");
-    if !game.native_on(m::ID) || !m::HEADS.contains(&head) {
+    if !game.on(m::ID) || !m::HEADS.contains(&head) {
         return;
     }
     let args: Vec<&str> = words.collect();
@@ -35,7 +35,11 @@ fn savemykeybinds_command(game: &mut crate::game::Game<'_>, command: &str, ran: 
             Ok(preset) => {
                 let current = game.settings.keys.saved();
                 for (binding, key) in m::apply(&current, &preset) {
-                    let key = if known_key(&key) { key } else { m::UNKNOWN_KEY.to_owned() };
+                    let key = if known_key(&key) {
+                        key
+                    } else {
+                        m::UNKNOWN_KEY.to_owned()
+                    };
                     game.settings.keys.set(binding, &key);
                 }
                 game.native_chat(&m::load_line(&name));

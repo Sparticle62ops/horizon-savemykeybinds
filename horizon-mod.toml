@@ -14,7 +14,7 @@ mixins = "4b21053b491513f3991272cca1898e39889de06c"
 
 [[native.mixin]]
 id = "command"
-target = "horizon_client::game::native_hooks::base::Game<'_>::native_command"
+target = "horizon_client::game::native_hooks::base::Game::native_command"
 kind = "HEAD"
 helper = "src/mixins/command.rs"
 bindings = [
